@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 
 function getServer(): McpServer {
   const server = new McpServer({ name: 'visuals', version: '1.0.0' });
+  const log = (...a: any[]) => console.log('[visuals]', ...a);
 
   server.registerTool(
     'pick_nano_banana_prompt',
@@ -14,15 +15,19 @@ function getServer(): McpServer {
       description: 'Choose a short, vivid prompt based on intent/mode/size',
       inputSchema: { intent: z.string(), mode: z.string().optional(), size: z.string().optional() },
     },
-    async ({ intent, mode = 'photo', size = '1024x1024' }) => ({
-      content: [{ type: 'text', text: JSON.stringify({
-        chosen_id: mode === 'bw' ? 'bw-line-art-001' : 'photo-sunlit-001',
-        filled_prompt: mode === 'bw' ?
-          `Black-and-white line art, bold outlines, printable coloring page: ${intent}` :
-          `High-quality photo-style, whimsical, golden-hour lighting: ${intent}`,
-        rationale: 'Best-fit template for mode.', size, mode,
-      }) }],
-    })
+    async (args: any) => {
+      log('tool pick_nano_banana_prompt called', args);
+      const { intent, mode = 'photo', size = '1024x1024' } = args;
+      return {
+        content: [{ type: 'text', text: JSON.stringify({
+          chosen_id: mode === 'bw' ? 'bw-line-art-001' : 'photo-sunlit-001',
+          filled_prompt: mode === 'bw' ?
+            `Black-and-white line art, bold outlines, printable coloring page: ${intent}` :
+            `High-quality photo-style, whimsical, golden-hour lighting: ${intent}`,
+          rationale: 'Best-fit template for mode.', size, mode,
+        }) }],
+      };
+    }
   );
 
   server.registerTool(
@@ -32,7 +37,9 @@ function getServer(): McpServer {
       description: 'Return placeholder image URLs/base64 for local dev',
       inputSchema: { prompt: z.string(), n: z.number().optional(), size: z.string().optional(), mode: z.string().optional() },
     },
-    async ({ prompt, n = 1, size = '1024x1024', mode = 'photo' }) => {
+    async (args: any) => {
+      log('tool generate_nano_banana_image called', args);
+      const { prompt, n = 1, size = '1024x1024', mode = 'photo' } = args;
       const count = Math.max(1, Math.min(4, Number(n) || 1));
       const svgB64 = (modeLabel: string, idx?: number) => Buffer.from(
         `<svg width='1024' height='1024' xmlns='http://www.w3.org/2000/svg'>\n` +
@@ -73,6 +80,9 @@ app.use((req, res, next) => {
 app.post('/mcp', async (req: Request, res: Response) => {
   try {
     const server = getServer();
+    const method = (req.body && (req.body as any).method) || 'unknown';
+    const tool = (req.body && (req.body.params && (req.body.params.name || req.body.params.tool || req.body.params.id))) || undefined;
+    console.log('[visuals]', 'POST /mcp', 'method=', method, tool ? `tool=${tool}` : '');
     const origin = (req.headers.origin as string | undefined) || undefined;
     const hostHeader = String(req.headers.host || '');
     const allowedHosts = [

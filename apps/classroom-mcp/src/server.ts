@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 
 function getServer(): McpServer {
   const server = new McpServer({ name: 'classroom', version: '1.0.0' });
+  const log = (...a: any[]) => console.log('[classroom]', ...a);
 
   server.registerTool(
     'vision_answer_key_from_image',
@@ -14,9 +15,11 @@ function getServer(): McpServer {
       description: 'Stub: extract AnswerKey from image URL',
       inputSchema: { image_url: z.string() },
     },
-    async ({ image_url }) => ({
-      content: [{ type: 'text', text: JSON.stringify({ image_url, answer_key: { items: [{ id: 'Q1', answer: '3/4' }, { id: 'Q2', answer: '5/8' }] } }) }],
-    })
+    async (args: any) => {
+      log('tool vision_answer_key_from_image called', args);
+      const { image_url } = args;
+      return { content: [{ type: 'text', text: JSON.stringify({ image_url, answer_key: { items: [{ id: 'Q1', answer: '3/4' }, { id: 'Q2', answer: '5/8' }] } }) }] };
+    }
   );
 
   server.registerTool(
@@ -26,15 +29,17 @@ function getServer(): McpServer {
       description: 'Stub: produce LessonPlan from image + optional standards[]',
       inputSchema: { image_url: z.string(), standards: z.array(z.string()).optional() },
     },
-    async ({ image_url, standards = [] }) => ({
-      content: [{ type: 'text', text: JSON.stringify({ image_url, lesson_plan: {
+    async (args: any) => {
+      log('tool vision_plan_lesson_from_image called', args);
+      const { image_url, standards = [] } = args;
+      return { content: [{ type: 'text', text: JSON.stringify({ image_url, lesson_plan: {
         objective: 'Interpret a fraction a/b as division a ÷ b.',
         materials: ['whiteboard', 'fractions strips'],
         timing: { launch: 5, work: 30, share: 10, exit: 5 },
         differentiation: { emerging: 'Use unit fractions', on_level: 'Word problems', advanced: 'Compare two interpretations' },
         standards,
-      } }) }],
-    })
+      } }) }] };
+    }
   );
 
   server.registerTool(
@@ -44,13 +49,14 @@ function getServer(): McpServer {
       description: 'Stub: return 3 CFU items from a lesson plan',
       inputSchema: { lesson_plan: z.record(z.any()) },
     },
-    async ({ lesson_plan }) => ({
-      content: [{ type: 'text', text: JSON.stringify({ from: 'lesson_plan', cfus: [
+    async (args: any) => {
+      log('tool generate_cfu_from_lesson called', args);
+      return { content: [{ type: 'text', text: JSON.stringify({ from: 'lesson_plan', cfus: [
         { level: 'emerging', prompt: 'Shade 3/4 of a rectangle.' },
         { level: 'on-level', prompt: 'Explain why 3/4 = 6/8.' },
         { level: 'advanced', prompt: 'Create a word problem for 5/8.' },
-      ] }) }],
-    })
+      ] }) }] };
+    }
   );
 
   server.registerTool(
@@ -60,7 +66,9 @@ function getServer(): McpServer {
       description: 'Stub: grade a student image with an AnswerKey',
       inputSchema: { student_image_url: z.string(), answer_key_json: z.record(z.any()) },
     },
-    async ({ student_image_url, answer_key_json }) => {
+    async (args: any) => {
+      log('tool vision_grade_from_images called', args);
+      const { student_image_url, answer_key_json } = args;
       const total = Array.isArray((answer_key_json as any)?.items) ? (answer_key_json as any).items.length : 2;
       const score = Math.max(0, Math.min(total, 2));
       const report = { score, total, mistakes: total > 1 ? ['Q2: denominator mismatch'] : [] };
@@ -84,6 +92,9 @@ app.use((req, res, next) => {
 app.post('/mcp', async (req: Request, res: Response) => {
   try {
     const server = getServer();
+    const method = (req.body && (req.body as any).method) || 'unknown';
+    const tool = (req.body && (req.body.params && (req.body.params.name || req.body.params.tool || req.body.params.id))) || undefined;
+    console.log('[classroom]', 'POST /mcp', 'method=', method, tool ? `tool=${tool}` : '');
     const origin = (req.headers.origin as string | undefined) || undefined;
     const hostHeader = String(req.headers.host || '');
     const allowedHosts = [

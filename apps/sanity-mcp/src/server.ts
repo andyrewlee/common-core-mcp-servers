@@ -7,6 +7,7 @@ import { z } from 'zod';
 // Minimal server factory for the stateless sample
 function getServer(): McpServer {
   const server = new McpServer({ name: 'sanity-demo-server', version: '1.0.0' });
+  const log = (...a: any[]) => console.log('[sanity]', ...a);
 
   // Simple add tool (matches README style)
   server.registerTool(
@@ -16,7 +17,7 @@ function getServer(): McpServer {
       description: 'Add two numbers',
       inputSchema: { a: z.number(), b: z.number() },
     },
-    async ({ a, b }) => ({ content: [{ type: 'text', text: String(a + b) }] })
+    async (args: any) => { log('tool add called', args); const { a, b } = args; return { content: [{ type: 'text', text: String(a + b) }] }; }
   );
 
   return server;
@@ -35,9 +36,11 @@ app.post('/mcp', async (req: Request, res: Response) => {
   // In stateless mode, create a new instance of transport and server for each request
   // to ensure complete isolation. A single instance would cause request ID collisions
   // when multiple clients connect concurrently.
-  
   try {
     const server = getServer(); 
+    const method = (req.body && (req.body as any).method) || 'unknown';
+    const tool = (req.body && (req.body.params && (req.body.params.name || req.body.params.tool || req.body.params.id))) || undefined;
+    console.log('[sanity]', 'POST /mcp', 'method=', method, tool ? `tool=${tool}` : '');
     const hostHeader = String(req.headers.host || '');
     const origin = (req.headers.origin as string | undefined) || undefined;
     const allowedHosts = [
